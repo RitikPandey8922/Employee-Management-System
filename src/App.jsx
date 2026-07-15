@@ -2,15 +2,13 @@ import React, { useContext, useEffect, useState } from 'react'
 import Login from './components/Auth/Login'
 import EmployeeDashboard from './components/Dashboard/Employee.Dashboard'
 import AdminDashboard from './components/Dashboard/Admin.Dashboard'
-import { getLocalStroage, setLocalStroage } from './utils/LocalStorage'
+import { setLocalStroage } from './utils/LocalStorage'
 import { AuthContext } from './context/AuthProvider'
 
 const App = () => {
-  const [user, setUser]= useState(null)
-  const[loggedInUserData, setLoggedInUserData]= useState(null)
-  
-  const [userData, setUserData] = useContext(AuthContext)
-  // console.log(authData)
+  const [user, setUser] = useState(null)
+  const [loggedInUserData, setLoggedInUserData] = useState(null)
+  const [userData] = useContext(AuthContext)
 
   useEffect(() => {
     const loggedInUser = localStorage.getItem('loggedInUser')
@@ -21,39 +19,56 @@ const App = () => {
         setLoggedInUserData(parsed.data)
       } catch (err) {
         console.warn('Failed to parse loggedInUser from localStorage:', err)
-        // Remove malformed value so future reads don't throw
         localStorage.removeItem('loggedInUser')
       }
     } else {
-      // Only set local storage if there is no logged-in user
       setLocalStroage()
     }
   }, [])
 
-  const handleLogin= (email, password)=>{
-    if(email == 'admin@example.com' && password == '123'){
-      setUser('admin')
-      localStorage.setItem('loggedInUser', JSON.stringify({role:'admin'}))
-    }else if(userData){
-      const employee = Array.isArray(userData) ? userData.find( (e) => email == e.email && password == e.password ) : undefined
-      if(employee){
+  const handleLogin = async (email, password) => {
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      })
+
+      const result = await response.json()
+      if (!response.ok) {
+        throw new Error(result.message || 'Invalid credentials')
+      }
+
+      if (result.role === 'admin') {
+        setUser('admin')
+        setLoggedInUserData(result.data)
+        localStorage.setItem('loggedInUser', JSON.stringify({ role: 'admin', data: result.data }))
+        return
+      }
+
+      const employee = Array.isArray(userData) ? userData.find((entry) => entry.email === email) : undefined
+      if (employee) {
         setUser('employee')
         setLoggedInUserData(employee)
-        localStorage.setItem('loggedInUser', JSON.stringify({role:'employee', data: employee}))
+        localStorage.setItem('loggedInUser', JSON.stringify({ role: 'employee', data: employee }))
+        return
       }
-    }else{
-      alert("Invalid Credentials")
+
+      throw new Error('Employee not found')
+    } catch (error) {
+      alert(error.message)
     }
   }
 
   useEffect(() => {
-    const stored = localStorage.getItem("loggedInUser");
-    if (!stored) return;
+    const stored = localStorage.getItem('loggedInUser')
+    if (!stored) return
+
     try {
-      const user = JSON.parse(stored);
-      if (user && user.data) {
-        const firstName = user.data.firstName;
-        const employee = Array.isArray(userData) ? userData.find((e) => e.firstName === firstName) : undefined;
+      const sessionUser = JSON.parse(stored)
+      if (sessionUser && sessionUser.data) {
+        const firstName = sessionUser.data.firstName
+        const employee = Array.isArray(userData) ? userData.find((entry) => entry.firstName === firstName) : undefined
         if (employee) setLoggedInUserData(employee)
       }
     } catch (err) {
@@ -64,8 +79,8 @@ const App = () => {
 
   return (
     <>
-      {!user ? <Login handleLogin={handleLogin} />: ''}
-      {user == 'admin' ? <AdminDashboard changeUser={setUser} /> : ( user == 'employee' ? <EmployeeDashboard changeUser={setUser} data={loggedInUserData} /> : null)}
+      {!user ? <Login handleLogin={handleLogin} /> : ''}
+      {user === 'admin' ? <AdminDashboard changeUser={setUser} /> : (user === 'employee' ? <EmployeeDashboard changeUser={setUser} data={loggedInUserData} /> : null)}
     </>
   )
 }

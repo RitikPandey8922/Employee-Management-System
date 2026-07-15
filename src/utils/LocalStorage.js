@@ -1,4 +1,4 @@
-const employees = [
+export const employees = [
   {
     id: "1",
     name: "Anil",
@@ -708,7 +708,7 @@ const employees = [
   },
 ];
 
-const admin = [
+export const admin = [
   {
     id: "1",
     name: "Admin",
